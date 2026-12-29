@@ -199,11 +199,20 @@ sbom:
                 if [[ "$attempt" -eq 3 ]]; then exit 1; fi
                 sleep 5
             done
-            buildstream-sbom oci/hplip-printer-app.bst \
-                --spdx-name hplip-printer-app \
-                --spdx-namespace "https://github.com/projectbluefin/hplip-printer-app/sbom/${REVISION}" \
-                --spdx-creator "Tool: buildstream-sbom" \
-                --spdx-creator "Organization: projectbluefin" \
-                --deps all \
-                --output /src/hplip-printer-app.spdx.json
+            # Loading the graph fetches the junctions. The git plugin reports an
+            # upstream 503 as permanent, so BuildStream network-retries does not
+            # cover it (ghostscript-printer-app issue 223). Junctions already
+            # fetched stay in the mounted cache for the next attempt.
+            for attempt in 1 2 3; do
+                buildstream-sbom oci/hplip-printer-app.bst \
+                    --spdx-name hplip-printer-app \
+                    --spdx-namespace "https://github.com/projectbluefin/hplip-printer-app/sbom/${REVISION}" \
+                    --spdx-creator "Tool: buildstream-sbom" \
+                    --spdx-creator "Organization: projectbluefin" \
+                    --deps all \
+                    --output /src/hplip-printer-app.spdx.json && break
+                echo "SBOM generation failed (attempt ${attempt}/3)" >&2
+                if [[ "$attempt" -eq 3 ]]; then exit 1; fi
+                sleep $((attempt * 30))
+            done
         '
