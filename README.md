@@ -118,7 +118,9 @@ just verify
 ```
 
 `just validate` also runs the Python unit tests in `tests/`; the install-pin
-gate needs PyYAML (`pip install -r .github/requirements-ci.txt`).
+gate needs PyYAML (`pip install -r .github/requirements-ci.txt`). It also
+runs the network discovery, plugin state, plugin architecture and download
+bounds tests; the last two skip their C unit tests if no C compiler is found.
 
 `just verify` builds the actual OCI image, starts it as numeric user 65532,
 prints through PAPPL, `hpcups` and the CUPS socket backend into a TCP sink,
@@ -311,8 +313,8 @@ host, each container must be its own DNS-SD and USB owner:
   needs host Avahi and `avahi-browse`, so it is not part of `just verify`,
   and it claims nothing about physical discovery or printed paper.
 
-CI (`fsdk-ci.yml`) runs only `just validate` (a BuildStream graph check) on
-pull requests. The merge queue and `workflow_dispatch` run the full native
+CI (`fsdk-ci.yml`) runs only `just validate` (a BuildStream graph check and
+host tests) on pull requests. The merge queue and `workflow_dispatch` run the full native
 x86_64 and aarch64 image build plus `just verify`.
 Full builds restore BuildStream's local CAS, artifacts and source protos from
 the GitHub Actions cache, one entry per arch. If the printing base is not
