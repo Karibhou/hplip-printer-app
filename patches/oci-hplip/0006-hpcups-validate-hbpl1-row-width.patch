@@ -1,8 +1,8 @@
 diff --git a/prnt/hpcups/HPCupsFilter.cpp b/prnt/hpcups/HPCupsFilter.cpp
-index b39ac80..4c1adde 100644
+index b39ac80..1c244be 100644
 --- a/prnt/hpcups/HPCupsFilter.cpp
 +++ b/prnt/hpcups/HPCupsFilter.cpp
-@@ -448,7 +448,21 @@ DRIVER_ERROR HPCupsFilter::startPage (cups_page_header2_t *cups_header)
+@@ -448,7 +448,27 @@ DRIVER_ERROR HPCupsFilter::startPage (cups_page_header2_t *cups_header)
      if (strcmp(m_JA.printer_language, "hbpl1") == 0) {
          m_JA.media_attributes.physical_width = cups_header->PageSize[0];
          m_JA.media_attributes.physical_height = cups_header->PageSize[1];
@@ -14,18 +14,24 @@ index b39ac80..4c1adde 100644
 +            return SYSTEM_ERROR;
 +        }
 +
-+        const unsigned long long printable_width =
++        unsigned long long printable_width =
 +            (static_cast<unsigned long long>(right - left) * cups_header->HWResolution[0]) / 72;
++        // ImagingBoundingBox rounds both edges to whole points. Allow a
++        // one-point rounding difference and limit the width to the raster.
++        const unsigned long long rounding = cups_header->HWResolution[0] / 72 + 1;
 +        if (printable_width == 0 || printable_width > MAX_SANE_RASTER_WIDTH ||
-+            printable_width > cups_header->cupsWidth) {
++            cups_header->cupsWidth == 0 || printable_width > cups_header->cupsWidth + rounding) {
 +            dbglog("DEBUG: rejecting hbpl1 job, printable width does not fit the raster\n");
 +            return SYSTEM_ERROR;
++        }
++        if (printable_width > cups_header->cupsWidth) {
++            printable_width = cups_header->cupsWidth;
 +        }
 +        m_JA.media_attributes.printable_width = static_cast<int>(printable_width);
          m_JA.media_attributes.printable_height = ((cups_header->ImagingBoundingBox[3]-cups_header->ImagingBoundingBox[1]) * vert_res) / 72;
          strncpy(m_JA.media_attributes.PageSizeName, &cups_header->cupsString[0][0], sizeof(m_JA.media_attributes.PageSizeName)-1);
          strncpy(m_JA.media_attributes.MediaTypeName, cups_header->MediaType, sizeof(m_JA.media_attributes.MediaTypeName)-1);
-@@ -763,6 +777,29 @@ int HPCupsFilter::processRasterData(cups_raster_t *cups_raster)
+@@ -763,6 +783,29 @@ int HPCupsFilter::processRasterData(cups_raster_t *cups_raster)
  
          } // end of if(current_page_number == 1)
  
