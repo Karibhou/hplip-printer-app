@@ -1,0 +1,57 @@
+diff --git a/prnt/hpcups/HPCupsFilter.cpp b/prnt/hpcups/HPCupsFilter.cpp
+index b39ac80..4c1adde 100644
+--- a/prnt/hpcups/HPCupsFilter.cpp
++++ b/prnt/hpcups/HPCupsFilter.cpp
+@@ -448,7 +448,21 @@ DRIVER_ERROR HPCupsFilter::startPage (cups_page_header2_t *cups_header)
+     if (strcmp(m_JA.printer_language, "hbpl1") == 0) {
+         m_JA.media_attributes.physical_width = cups_header->PageSize[0];
+         m_JA.media_attributes.physical_height = cups_header->PageSize[1];
+-        m_JA.media_attributes.printable_width = ((cups_header->ImagingBoundingBox[2]-cups_header->ImagingBoundingBox[0]) * horz_res) / 72;
++        const unsigned int left = cups_header->ImagingBoundingBox[0];
++        const unsigned int right = cups_header->ImagingBoundingBox[2];
++        if (right <= left) {
++            dbglog("DEBUG: rejecting hbpl1 job, invalid horizontal imaging bounds\n");
++            return SYSTEM_ERROR;
++        }
++
++        const unsigned long long printable_width =
++            (static_cast<unsigned long long>(right - left) * cups_header->HWResolution[0]) / 72;
++        if (printable_width == 0 || printable_width > MAX_SANE_RASTER_WIDTH ||
++            printable_width > cups_header->cupsWidth) {
++            dbglog("DEBUG: rejecting hbpl1 job, printable width does not fit the raster\n");
++            return SYSTEM_ERROR;
++        }
++        m_JA.media_attributes.printable_width = static_cast<int>(printable_width);
+         m_JA.media_attributes.printable_height = ((cups_header->ImagingBoundingBox[3]-cups_header->ImagingBoundingBox[1]) * vert_res) / 72;
+         strncpy(m_JA.media_attributes.PageSizeName, &cups_header->cupsString[0][0], sizeof(m_JA.media_attributes.PageSizeName)-1);
+         strncpy(m_JA.media_attributes.MediaTypeName, cups_header->MediaType, sizeof(m_JA.media_attributes.MediaTypeName)-1);
+@@ -763,6 +777,29 @@ int HPCupsFilter::processRasterData(cups_raster_t *cups_raster)
+ 
+         } // end of if(current_page_number == 1)
+ 
++        if (strcmp(m_JA.printer_language, "hbpl1") == 0) {
++            // The printable width comes from the first page, but rows are sized per page.
++            const unsigned int width = m_JA.media_attributes.printable_width;
++            unsigned int row_bytes = width * 3;
++            if (cups_header.cupsColorSpace == CUPS_CSPACE_RGBW) {
++                // The colour conversion reads four bytes for every input pixel.
++                if (cups_header.cupsWidth > MAX_SANE_RASTER_WIDTH) {
++                    ret_status = JOB_CANCELED;
++                    break;
++                }
++                row_bytes = cups_header.cupsWidth * 4;
++            }
++            else if (cups_header.cupsColorSpace == CUPS_CSPACE_K) {
++                row_bytes = (width + 7) / 8;
++            }
++
++            if (width > cups_header.cupsWidth || row_bytes > cups_header.cupsBytesPerLine) {
++                dbglog("DEBUG: rejecting hbpl1 job, printable width does not fit the page row\n");
++                ret_status = JOB_CANCELED;
++                break;
++            }
++        }
++
+         if (cups_header.cupsColorSpace == CUPS_CSPACE_RGBW) {
+             // Validate and size the colour buffers for every page: a later page
+             // may be wider than the first (CWE-122 / CWE-190).
